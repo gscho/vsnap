@@ -1,0 +1,9 @@
+# Library: reusable tool installation helpers
+
+SYSTEM_PACKAGES = ["jq", "tree"]
+
+def setup_project(path, name):
+    """Set up a project directory with a package.json."""
+    cwd(path)
+    file(path + "/package.json", content='{"name": "' + name + '", "version": "1.0.0"}')
+    run("cat package.json")

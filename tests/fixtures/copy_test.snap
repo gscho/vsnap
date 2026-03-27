@@ -1,0 +1,11 @@
+# Test copy DSL function
+source("node22")
+
+# Copy a single file
+copy("./assets/hello.txt", dest="/vercel/sandbox/hello.txt")
+
+# Copy a directory
+copy("./assets/config/", dest="/vercel/sandbox/config/")
+
+# Copy with mode
+copy("./assets/scripts/setup.sh", dest="/vercel/sandbox/setup.sh", mode=0o755)

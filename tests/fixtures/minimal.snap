@@ -1,0 +1,2 @@
+# Minimal valid snap file - just a source
+source("node22")

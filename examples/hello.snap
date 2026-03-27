@@ -1,0 +1,10 @@
+# A minimal snapshot that installs a package and runs a command
+source("node22", env={"NODE_ENV": "development"})
+
+package("install", ["jq"])
+
+run("echo 'Hello from vsnap!' > /tmp/hello.txt")
+run("jq --version")
+run("node --version")
+
+file("/vercel/sandbox/greeting.txt", content="Built with vsnap!")

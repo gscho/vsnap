@@ -1,0 +1,4 @@
+# Library that loads another library (recursive load)
+load("./utils.snap", "STANDARD_PACKAGES")
+
+EXTENDED_PACKAGES = STANDARD_PACKAGES + ["vim", "tree"]

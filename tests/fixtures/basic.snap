@@ -1,0 +1,4 @@
+source("node22", env={"NODE_ENV": "development"}, ports=[3000])
+
+package("install", ["git", "jq"])
+run("npm install")

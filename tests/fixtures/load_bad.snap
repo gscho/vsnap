@@ -1,0 +1,5 @@
+# Main file that loads a library with top-level DSL calls
+load("./lib/bad_toplevel.snap", "my_func")
+
+source("node22")
+my_func()

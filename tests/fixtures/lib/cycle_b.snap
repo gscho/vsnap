@@ -1,0 +1,3 @@
+# Cycle: b loads a, a loads b
+load("./cycle_a.snap", "A_VAL")
+B_VAL = "b"

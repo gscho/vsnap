@@ -1,0 +1,17 @@
+# Test script DSL function
+source("node22")
+
+# Inline script
+script("echo hello\necho world")
+
+# Inline with sudo
+script("echo privileged", sudo=True)
+
+# From a local file
+script(src="./assets/scripts/setup.sh")
+
+# With different shell
+script("import sys; print(sys.version)", shell="python3")
+
+# With options
+script("echo build", cwd="/tmp", env={"CI": "true"})

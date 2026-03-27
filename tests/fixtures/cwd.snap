@@ -1,0 +1,9 @@
+# Test cwd with implicit mkdir
+source("node22")
+
+cwd("/vercel/sandbox/my-app")
+run("pwd")
+run("echo hello > greeting.txt")
+
+cwd("/vercel/sandbox/other")
+run("pwd")

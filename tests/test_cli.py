@@ -173,9 +173,7 @@ class TestBuildDryRunCopyScript:
         )
         out = capsys.readouterr().out
         data = json.loads(out)
-        copy_steps = [
-            s for s in data["steps"] if "src" in s and "dest" in s and "mode" in s
-        ]
+        copy_steps = [s for s in data["steps"] if "src" in s and "dest" in s and "mode" in s]
         assert len(copy_steps) >= 1
 
 

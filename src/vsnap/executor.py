@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import time
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
-from typing import Callable
 
 from vercel.sandbox import Sandbox
 
@@ -23,7 +24,6 @@ from vsnap.models import (
     RunStep,
     ScriptStep,
     SourceConfig,
-    Step,
     StepResult,
 )
 
@@ -123,9 +123,9 @@ def _execute_package_step(
     on_output: OutputCallback | None = None,
 ) -> StepResult:
     """Execute a package install/update/remove step."""
-    args = [step.action, "-y"] + step.packages
+    args = [step.action, "-y", *step.packages]
     t0 = time.monotonic()
-    exit_code, stdout, stderr = _run_streaming(
+    exit_code, _stdout, stderr = _run_streaming(
         sandbox,
         "dnf",
         args,
@@ -161,7 +161,7 @@ def _execute_run_step(
     effective_cwd = step.cwd if step.cwd else current_cwd
 
     t0 = time.monotonic()
-    exit_code, stdout, stderr = _run_streaming(
+    exit_code, _stdout, stderr = _run_streaming(
         sandbox,
         "bash",
         ["-lc", step.command],
@@ -201,7 +201,7 @@ def _execute_download_step(
         download_target = "/tmp/_vsnap_download"
 
     cmd = f"curl -fsSL '{step.url}' -o '{download_target}'"
-    exit_code, stdout, stderr = _run_streaming(
+    exit_code, _stdout, stderr = _run_streaming(
         sandbox,
         "bash",
         ["-lc", cmd],
@@ -252,7 +252,7 @@ def _execute_download_step(
             f"tar xf '{download_target}' -C '{step.dest}' 2>/dev/null || "
             f"unzip -o '{download_target}' -d '{step.dest}' 2>/dev/null"
         )
-        ex_exit, ex_stdout, ex_stderr = _run_streaming(
+        ex_exit, _ex_stdout, ex_stderr = _run_streaming(
             sandbox,
             "bash",
             ["-lc", extract_cmd],
@@ -275,9 +275,7 @@ def _execute_download_step(
         )
 
     duration = int((time.monotonic() - t0) * 1000)
-    return StepResult(
-        step_type="download", detail=step.url, exit_code=0, duration_ms=duration
-    )
+    return StepResult(step_type="download", detail=step.url, exit_code=0, duration_ms=duration)
 
 
 def _execute_file_step(
@@ -308,9 +306,7 @@ def _execute_file_step(
         )
 
     duration = int((time.monotonic() - t0) * 1000)
-    return StepResult(
-        step_type="file", detail=step.path, exit_code=0, duration_ms=duration
-    )
+    return StepResult(step_type="file", detail=step.path, exit_code=0, duration_ms=duration)
 
 
 def _execute_mkdir_step(
@@ -323,9 +319,7 @@ def _execute_mkdir_step(
     t0 = time.monotonic()
     sandbox.mk_dir(step.path, cwd=current_cwd)
     duration = int((time.monotonic() - t0) * 1000)
-    return StepResult(
-        step_type="mkdir", detail=step.path, exit_code=0, duration_ms=duration
-    )
+    return StepResult(step_type="mkdir", detail=step.path, exit_code=0, duration_ms=duration)
 
 
 def _execute_cwd_step(
@@ -340,18 +334,14 @@ def _execute_cwd_step(
     except Exception:
         # Directory may already exist (e.g. from a git clone source).
         # Verify it exists by running a quick check; if not, re-raise.
-        exit_code, _, _ = _run_streaming(
-            sandbox, "test", ["-d", step.path], on_output=on_output
-        )
+        exit_code, _, _ = _run_streaming(sandbox, "test", ["-d", step.path], on_output=on_output)
         if exit_code != 0:
             raise BuildError(
                 f"workdir failed: directory '{step.path}' does not exist and could not be created",
                 step_type="cwd",
-            )
+            ) from None
     duration = int((time.monotonic() - t0) * 1000)
-    return StepResult(
-        step_type="cwd", detail=step.path, exit_code=0, duration_ms=duration
-    )
+    return StepResult(step_type="cwd", detail=step.path, exit_code=0, duration_ms=duration)
 
 
 def _execute_env_step(
@@ -364,7 +354,7 @@ def _execute_env_step(
     # Append to /etc/environment so it persists across snapshot restore
     line = f"{step.key}={step.value}"
     cmd = f"echo '{line}' | sudo tee -a /etc/environment > /dev/null"
-    exit_code, stdout, stderr = _run_streaming(
+    exit_code, _stdout, stderr = _run_streaming(
         sandbox,
         "bash",
         ["-lc", cmd],
@@ -420,7 +410,7 @@ def _execute_copy_step(
                     }
                 )
         if files:
-            sandbox.write_files(files)
+            sandbox.write_files(files)  # type: ignore[arg-type]
         detail = f"{step.src} -> {step.dest} ({len(files)} files)"
     else:
         # Single file
@@ -449,9 +439,7 @@ def _execute_copy_step(
             )
 
     duration = int((time.monotonic() - t0) * 1000)
-    return StepResult(
-        step_type="copy", detail=detail, exit_code=0, duration_ms=duration
-    )
+    return StepResult(step_type="copy", detail=detail, exit_code=0, duration_ms=duration)
 
 
 def _execute_script_step(
@@ -479,7 +467,7 @@ def _execute_script_step(
         tmp_path = "/tmp/_vsnap_script"
         sandbox.write_files([{"path": tmp_path, "content": content}])
         _run_streaming(sandbox, "chmod", ["+x", tmp_path], on_output=on_output)
-        exit_code, stdout, stderr = _run_streaming(
+        exit_code, _stdout, stderr = _run_streaming(
             sandbox,
             step.shell,
             [tmp_path],
@@ -492,10 +480,10 @@ def _execute_script_step(
         detail = step.src
     else:
         # Inline content -- pass via -c flag
-        exit_code, stdout, stderr = _run_streaming(
+        exit_code, _stdout, stderr = _run_streaming(
             sandbox,
             step.shell,
-            ["-c", step.content],
+            ["-c", step.content or ""],
             cwd=effective_cwd,
             env=step.env,
             sudo=step.sudo,
@@ -600,23 +588,15 @@ def execute_build(
                     step_result = _execute_cwd_step(sandbox, step, on_output)
                     current_cwd = step.path
                 elif isinstance(step, MkdirStep):
-                    step_result = _execute_mkdir_step(
-                        sandbox, step, current_cwd, on_output
-                    )
+                    step_result = _execute_mkdir_step(sandbox, step, current_cwd, on_output)
                 elif isinstance(step, PackageStep):
                     step_result = _execute_package_step(sandbox, step, on_output)
                 elif isinstance(step, RunStep):
-                    step_result = _execute_run_step(
-                        sandbox, step, current_cwd, on_output
-                    )
+                    step_result = _execute_run_step(sandbox, step, current_cwd, on_output)
                 elif isinstance(step, DownloadStep):
-                    step_result = _execute_download_step(
-                        sandbox, step, current_cwd, on_output
-                    )
+                    step_result = _execute_download_step(sandbox, step, current_cwd, on_output)
                 elif isinstance(step, FileStep):
-                    step_result = _execute_file_step(
-                        sandbox, step, current_cwd, on_output
-                    )
+                    step_result = _execute_file_step(sandbox, step, current_cwd, on_output)
                 elif isinstance(step, EnvStep):
                     step_result = _execute_env_step(sandbox, step, on_output)
                 elif isinstance(step, CopyStep):
@@ -652,16 +632,12 @@ def execute_build(
 
     except BuildError:
         if sandbox is not None:
-            try:
+            with contextlib.suppress(Exception):
                 sandbox.stop()
-            except Exception:
-                pass
         raise
 
     except Exception as e:
         if sandbox is not None:
-            try:
+            with contextlib.suppress(Exception):
                 sandbox.stop()
-            except Exception:
-                pass
         raise BuildError(f"unexpected error: {e}") from e

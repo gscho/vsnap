@@ -14,7 +14,6 @@ from vsnap.models import (
     FileStep,
     MkdirStep,
     NetworkPolicyCustomConfig,
-    PackageStep,
     RunStep,
     ScriptStep,
 )

@@ -71,9 +71,7 @@ def parse(source: str, filename: str = "<snap>") -> list[Directive]:
     return directives
 
 
-def _parse_directive(
-    lines: list[str], start: int, filename: str
-) -> tuple[Directive, int]:
+def _parse_directive(lines: list[str], start: int, filename: str) -> tuple[Directive, int]:
     """Parse a single directive starting at line index `start`.
 
     Returns the Directive and the next line index to process.
@@ -130,10 +128,7 @@ def _parse_directive(
         while i < len(lines):
             stripped_line = lines[i].strip()
             # Match exact terminator or terminator followed by {
-            if (
-                stripped_line == heredoc_marker
-                or stripped_line == heredoc_marker + " {"
-            ):
+            if stripped_line == heredoc_marker or stripped_line == heredoc_marker + " {":
                 i += 1
                 break
             heredoc_lines.append(lines[i])
@@ -167,17 +162,13 @@ def _parse_directive(
     body: list[str] | None = None
     if has_block:
         block_or_body, i = _parse_block(lines, i, filename, name, args)
-        if isinstance(block_or_body, list) and all(
-            isinstance(item, Directive) for item in block_or_body
-        ):
-            block = block_or_body
-        elif isinstance(block_or_body, list) and all(
-            isinstance(item, str) for item in block_or_body
-        ):
-            body = block_or_body
-        elif isinstance(block_or_body, list) and len(block_or_body) == 0:
+        if isinstance(block_or_body, list) and len(block_or_body) == 0:
             # Empty block
             block = []
+        elif isinstance(block_or_body, list) and isinstance(block_or_body[0], Directive):
+            block = [item for item in block_or_body if isinstance(item, Directive)]
+        elif isinstance(block_or_body, list) and isinstance(block_or_body[0], str):
+            body = [item for item in block_or_body if isinstance(item, str)]
 
     return (
         Directive(
@@ -216,9 +207,7 @@ def _parse_block(
     # Determine if this is a content block (raw lines) or a sub-directive block.
     # Rule: if the directive is in _CONTENT_BLOCK_DIRECTIVES and has no args
     # before the {, it's a content block.
-    is_content_block = (
-        directive_name in _CONTENT_BLOCK_DIRECTIVES and len(directive_args) == 0
-    )
+    is_content_block = directive_name in _CONTENT_BLOCK_DIRECTIVES and len(directive_args) == 0
 
     i = start
     block_start_line = start  # line after the {

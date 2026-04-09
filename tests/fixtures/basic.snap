@@ -1,5 +1,5 @@
 runtime node22 {
-    env NODE_ENV development
+    env NODE_ENV=development
     expose 3000
 }
 

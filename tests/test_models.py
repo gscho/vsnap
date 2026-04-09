@@ -3,6 +3,7 @@
 from vsnap.models import (
     BuildPlan,
     BuildResult,
+    DownloadStep,
     EnvStep,
     PackageStep,
     RunStep,
@@ -58,6 +59,22 @@ class TestEnvStep:
         step = EnvStep(key="MY_VAR", value="hello")
         assert step.key == "MY_VAR"
         assert step.value == "hello"
+
+
+class TestDownloadStep:
+    def test_defaults(self):
+        step = DownloadStep(url="https://example.com/f", dest="/tmp/f")
+        assert step.extract is False
+        assert step.checksum is None
+        assert step.headers is None
+
+    def test_with_headers(self):
+        step = DownloadStep(
+            url="https://example.com/f",
+            dest="/tmp/f",
+            headers={"Authorization": "Bearer token", "X-Key": "val"},
+        )
+        assert step.headers == {"Authorization": "Bearer token", "X-Key": "val"}
 
 
 class TestBuildPlan:

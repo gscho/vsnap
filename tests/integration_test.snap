@@ -2,7 +2,7 @@
 runtime node22
 
 # Persist an env var
-env VSNAP_TEST built-with-new-dsl
+env VSNAP_TEST=built-with-new-dsl
 
 # Install a package
 install jq

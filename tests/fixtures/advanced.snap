@@ -1,7 +1,7 @@
 runtime node22 {
     vcpus 2
-    env NODE_ENV production
-    env CI true
+    env NODE_ENV=production
+    env CI=true
     expose 3000 9229
     network allow-all
 }

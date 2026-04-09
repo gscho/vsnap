@@ -83,6 +83,7 @@ class DownloadStep:
     dest: str
     extract: bool = False
     checksum: str | None = None
+    headers: dict[str, str] | None = None
 
 
 @dataclass

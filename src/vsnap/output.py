@@ -75,7 +75,7 @@ def _step_result_to_dict(sr: StepResult) -> dict[str, object]:
 
 
 def format_plan_text(plan: BuildPlan) -> str:
-    """Format a build plan as human-readable text (for --dry-run)."""
+    """Format a build plan as human-readable text (for the plan command)."""
     lines: list[str] = []
     lines.append("Build Plan")
     lines.append("=" * 40)
@@ -130,7 +130,7 @@ def format_plan_text(plan: BuildPlan) -> str:
 
 
 def format_plan_json(plan: BuildPlan) -> str:
-    """Format a build plan as JSON (for --dry-run --output json)."""
+    """Format a build plan as JSON (for plan --output json)."""
     data = asdict(plan)
     return json.dumps(data, indent=2)
 
@@ -168,6 +168,8 @@ def _describe_step(step: object) -> str:
             extras.append("extract")
         if step.checksum:
             extras.append("checksum")
+        if step.headers:
+            extras.append(f"{len(step.headers)} headers")
         suffix = f" ({', '.join(extras)})" if extras else ""
         return f"download: {step.url} -> {step.dest}{suffix}"
     elif isinstance(step, FileStep):

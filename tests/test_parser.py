@@ -85,8 +85,8 @@ class TestQuoting:
         assert result[0].args == ['echo "hello"']
 
     def test_mixed_quoted_and_bare(self):
-        result = parse('env NODE_ENV "production value"')
-        assert result[0].args == ["NODE_ENV", "production value"]
+        result = parse('env "NODE_ENV=production value"')
+        assert result[0].args == ["NODE_ENV=production value"]
 
 
 class TestComments:
@@ -165,19 +165,19 @@ class TestBlocks:
 
 
 class TestContentBlocks:
-    def test_run_content_block(self):
+    def test_run_no_args_is_sub_directive_block(self):
+        """run { ... } without args is now a sub-directive block, not a content block."""
         source = """run {
-    npm install
-    npm run build
-    npm prune --production
+    sudo
 }"""
         result = parse(source)
         d = result[0]
         assert d.name == "run"
         assert d.args == []
-        assert d.body is not None
-        assert d.body == ["npm install", "npm run build", "npm prune --production"]
-        assert d.block is None
+        assert d.body is None
+        assert d.block is not None
+        assert len(d.block) == 1
+        assert d.block[0].name == "sudo"
 
     def test_run_with_arg_is_option_block(self):
         source = """run "npm install" {
@@ -191,17 +191,6 @@ class TestContentBlocks:
         assert d.body is None
         assert len(d.block) == 1
         assert d.block[0].name == "sudo"
-
-    def test_run_content_block_skips_blank_lines(self):
-        source = """run {
-
-    npm install
-
-    npm run build
-
-}"""
-        result = parse(source)
-        assert result[0].body == ["npm install", "npm run build"]
 
 
 class TestHeredocs:

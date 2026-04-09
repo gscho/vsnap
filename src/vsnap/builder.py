@@ -30,6 +30,36 @@ VALID_RUNTIMES = {"node24", "node22", "python3.13"}
 VALID_NETWORK_POLICIES = {"allow-all", "deny-all"}
 _VALID_RUNTIMES_STR = ", ".join(sorted(VALID_RUNTIMES))
 
+
+def _parse_env_arg(d: Directive, context: str = "") -> tuple[str, str]:
+    """Parse a single KEY=VALUE argument from an env directive.
+
+    Returns (key, value). Raises ParseError if the format is wrong.
+    """
+    ctx = f" inside {context}" if context else ""
+    if len(d.args) != 1:
+        raise ParseError(
+            message=f"env{ctx} requires KEY=VALUE format",
+            filename=d.filename,
+            line=d.line,
+        )
+    arg = d.args[0]
+    if "=" not in arg:
+        raise ParseError(
+            message=f"env{ctx} requires KEY=VALUE format, got '{arg}'",
+            filename=d.filename,
+            line=d.line,
+        )
+    key, value = arg.split("=", 1)
+    if not key.strip():
+        raise ParseError(
+            message="env key cannot be empty",
+            filename=d.filename,
+            line=d.line,
+        )
+    return key, value
+
+
 # Source directives (exactly one required, must appear before steps)
 _SOURCE_DIRECTIVES = {"runtime", "snapshot", "git", "tarball"}
 
@@ -279,13 +309,8 @@ def _parse_source_block(
 
     for sub in d.block:
         if sub.name == "env":
-            if len(sub.args) != 2:
-                raise ParseError(
-                    message="env inside source block requires exactly two arguments: KEY VALUE",
-                    filename=sub.filename,
-                    line=sub.line,
-                )
-            env[sub.args[0]] = sub.args[1]
+            key, value = _parse_env_arg(sub, context="source block")
+            env[key] = value
 
         elif sub.name == "expose":
             if not sub.args:
@@ -496,20 +521,8 @@ def _build_step(d: Directive) -> list[Step]:
 
 
 def _build_env_step(d: Directive) -> EnvStep:
-    """Build an EnvStep from `env KEY VALUE`."""
-    if len(d.args) != 2:
-        raise ParseError(
-            message="env requires exactly two arguments: KEY VALUE",
-            filename=d.filename,
-            line=d.line,
-        )
-    key, value = d.args
-    if not key.strip():
-        raise ParseError(
-            message="env key cannot be empty",
-            filename=d.filename,
-            line=d.line,
-        )
+    """Build an EnvStep from `env KEY=VALUE`."""
+    key, value = _parse_env_arg(d)
     return EnvStep(key=key, value=value)
 
 
@@ -563,30 +576,32 @@ def _build_mkdir_step(d: Directive) -> MkdirStep:
 
 
 def _build_run_steps(d: Directive) -> list[Step]:
-    """Build RunStep(s) from `run "cmd"` or `run { ... }`.
+    """Build RunStep(s) from `run "cmd"` or `run "cmd" { options }`.
 
     - `run "command"` -> single RunStep
     - `run "command" { sudo; cwd ...; env ... }` -> single RunStep with options
-    - `run { cmd1; cmd2; ... }` -> multiple RunSteps (one per line)
     """
-    # Multi-command block: run { ... }
+    # Multi-command content blocks are no longer supported
     if d.body is not None:
-        steps: list[Step] = []
-        for cmd in d.body:
-            if cmd.strip():
-                steps.append(RunStep(command=cmd.strip()))
-        if not steps:
-            raise ParseError(
-                message="run block cannot be empty",
-                filename=d.filename,
-                line=d.line,
-            )
-        return steps
+        raise ParseError(
+            message="multi-line run blocks are not supported;"
+            " use 'script' with a heredoc or file instead",
+            filename=d.filename,
+            line=d.line,
+        )
 
     # Single command: run "command" or run "command" { options }
     if not d.args:
+        # Detect run { ... } (no command arg, but has a block) and give a helpful message
+        if d.block is not None:
+            raise ParseError(
+                message="multi-line run blocks are not supported;"
+                " use 'script' with a heredoc or file instead",
+                filename=d.filename,
+                line=d.line,
+            )
         raise ParseError(
-            message="run requires a command argument or a block of commands",
+            message="run requires a command argument",
             filename=d.filename,
             line=d.line,
         )
@@ -616,15 +631,10 @@ def _build_run_steps(d: Directive) -> list[Step]:
                     )
                 cwd = sub.args[0]
             elif sub.name == "env":
-                if len(sub.args) != 2:
-                    raise ParseError(
-                        message="env requires exactly two arguments: KEY VALUE",
-                        filename=sub.filename,
-                        line=sub.line,
-                    )
+                key, value = _parse_env_arg(sub, context="run block")
                 if env is None:
                     env = {}
-                env[sub.args[0]] = sub.args[1]
+                env[key] = value
             else:
                 raise ParseError(
                     message=f"unknown sub-directive '{sub.name}' inside run block",
@@ -695,15 +705,10 @@ def _build_script_step(d: Directive) -> ScriptStep:
                     )
                 cwd = sub.args[0]
             elif sub.name == "env":
-                if len(sub.args) != 2:
-                    raise ParseError(
-                        message="env requires exactly two arguments: KEY VALUE",
-                        filename=sub.filename,
-                        line=sub.line,
-                    )
+                key, value = _parse_env_arg(sub, context="script block")
                 if env is None:
                     env = {}
-                env[sub.args[0]] = sub.args[1]
+                env[key] = value
             else:
                 raise ParseError(
                     message=f"unknown sub-directive '{sub.name}' inside script block",
@@ -841,6 +846,7 @@ def _build_download_step(d: Directive) -> DownloadStep:
     dest: str | None = None
     extract = False
     checksum: str | None = None
+    headers: dict[str, str] | None = None
 
     if d.block is not None:
         for sub in d.block:
@@ -868,6 +874,23 @@ def _build_download_step(d: Directive) -> DownloadStep:
                         filename=sub.filename,
                         line=sub.line,
                     )
+            elif sub.name == "headers":
+                if sub.block is None:
+                    raise ParseError(
+                        message="headers requires a block { ... }",
+                        filename=sub.filename,
+                        line=sub.line,
+                    )
+                headers = {}
+                for header_dir in sub.block:
+                    if len(header_dir.args) != 1:
+                        raise ParseError(
+                            message=f"header '{header_dir.name}'"
+                            " requires exactly one value argument",
+                            filename=header_dir.filename,
+                            line=header_dir.line,
+                        )
+                    headers[header_dir.name] = header_dir.args[0]
             else:
                 raise ParseError(
                     message=f"unknown sub-directive '{sub.name}' inside download block",
@@ -882,7 +905,7 @@ def _build_download_step(d: Directive) -> DownloadStep:
             line=d.line,
         )
 
-    return DownloadStep(url=url, dest=dest, extract=extract, checksum=checksum)
+    return DownloadStep(url=url, dest=dest, extract=extract, checksum=checksum, headers=headers)
 
 
 # -- Helpers --

@@ -1,38 +1,45 @@
-# Full-featured example using all DSL functions
-source("snapshot",
-    snapshot_id="snap_base123",
-    runtime="node22",
-    vcpus=2,
-    timeout=300000,
-    env={"NODE_ENV": "production", "CI": "true"},
-    ports=[3000, 9229],
-)
+# Full-featured example using all DSL directives
+snapshot snap_base123 {
+    runtime node22
+    vcpus 2
+    timeout 300000
+    env NODE_ENV production
+    env CI true
+    expose 3000 9229
+}
 
 # Persistent env var (survives snapshot restore)
-env("CUSTOM_VAR", "hello")
+env CUSTOM_VAR hello
 
 # Set up project directory
-cwd("/vercel/sandbox/my-app")
+workdir /vercel/sandbox/my-app
 
 # Install system deps
-package("install", ["git", "jq"])
+install git jq
 
 # Download a tool
-download(
-    "https://example.com/tool.tar.gz",
-    dest="/usr/local/bin",
-    extract=True,
-)
+download https://example.com/tool.tar.gz {
+    dest /usr/local/bin
+    extract
+}
 
 # Create config
-mkdir("/vercel/sandbox/my-app/config")
-file("/vercel/sandbox/my-app/config/app.json", content='{"port": 3000}')
+mkdir /vercel/sandbox/my-app/config
+file /vercel/sandbox/my-app/config/app.json <<EOF
+{"port": 3000}
+EOF
 
 # Build with per-command options
-run("npm install")
-run("npm run build", env={"NODE_ENV": "production"})
-run("systemctl start nginx", sudo=True)
+run "npm install"
+run "npm run build" {
+    env NODE_ENV production
+}
+run "systemctl start nginx" {
+    sudo
+}
 
 # Switch to a different directory
-cwd("/vercel/sandbox/output")
-run("cp -r /vercel/sandbox/my-app/dist .", cwd="/vercel/sandbox/output")
+workdir /vercel/sandbox/output
+run "cp -r /vercel/sandbox/my-app/dist ." {
+    cwd /vercel/sandbox/output
+}

@@ -1,7 +1,7 @@
 # Test mkdir
-source("node22")
+runtime node22
 
-mkdir("/vercel/sandbox/assets")
-mkdir("/vercel/sandbox/data/logs")
+mkdir /vercel/sandbox/assets
+mkdir /vercel/sandbox/data/logs
 
-run("ls -d /vercel/sandbox/assets")
+run "ls -d /vercel/sandbox/assets"

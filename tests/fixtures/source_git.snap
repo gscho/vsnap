@@ -1,9 +1,8 @@
 # Start from a git repo
-source("git",
-    url="https://github.com/user/repo.git",
-    runtime="node22",
-    depth=1,
-    revision="main",
-)
+git https://github.com/user/repo.git {
+    runtime node22
+    depth 1
+    revision main
+}
 
-run("npm install")
+run "npm install"

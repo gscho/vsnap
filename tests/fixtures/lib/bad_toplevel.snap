@@ -1,7 +1,0 @@
-# Invalid library: has top-level DSL call
-SOME_VAR = "hello"
-
-run("echo this should fail at load time")
-
-def my_func():
-    run("echo this would be fine if called from main")

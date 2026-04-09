@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from vsnap import __version__
-from vsnap.errors import BuildError, ParseError, ValidationError
+from vsnap.errors import BuildError, ParseError
 
 
 def _load_env() -> None:
@@ -90,7 +90,7 @@ def _cmd_build(args: argparse.Namespace) -> None:
     # Parse the .snap file
     try:
         plan = load_snap_file(args.file)
-    except (ParseError, ValidationError, FileNotFoundError) as e:
+    except (ParseError, FileNotFoundError) as e:
         if is_json:
             print(format_error_json(e))
         else:

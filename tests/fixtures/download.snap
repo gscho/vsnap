@@ -1,14 +1,12 @@
 # Download with all options
-source("node22")
+runtime node22
 
-download(
-    "https://example.com/tool.tar.gz",
-    dest="/usr/local/bin",
-    extract=True,
-    checksum="sha256:abcdef1234567890",
-)
+download https://example.com/tool.tar.gz {
+    dest /usr/local/bin
+    extract
+    checksum sha256:abcdef1234567890
+}
 
-download(
-    "https://example.com/config.json",
-    dest="/etc/app/config.json",
-)
+download https://example.com/config.json {
+    dest /etc/app/config.json
+}

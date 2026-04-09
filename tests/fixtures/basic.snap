@@ -1,4 +1,8 @@
-source("node22", env={"NODE_ENV": "development"}, ports=[3000])
+runtime node22 {
+    env NODE_ENV development
+    expose 3000
+}
 
-package("install", ["git", "jq"])
-run("npm install")
+install git jq
+
+run "npm install"

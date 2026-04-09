@@ -1,4 +1,4 @@
 # Build on top of an existing snapshot
-source("snapshot", snapshot_id="snap_abc123")
+snapshot snap_abc123
 
-run("echo layered on top")
+run "echo layered on top"

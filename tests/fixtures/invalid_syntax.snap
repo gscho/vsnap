@@ -1,2 +1,2 @@
-# This file has a syntax error
-runtime("node22"
+# This file has a syntax error - unclosed block
+runtime node22 {

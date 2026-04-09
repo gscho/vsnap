@@ -1,8 +1,10 @@
 # Custom network policy example
-source("node22", network_policy={
-    "allow": ["example.com", "api.github.com"],
-    "subnet_allow": ["10.0.0.0/8"],
-    "subnet_deny": ["192.168.0.0/16"],
-})
+runtime node22 {
+    network {
+        allow example.com api.github.com
+        subnet_allow 10.0.0.0/8
+        subnet_deny 192.168.0.0/16
+    }
+}
 
-run("echo hello")
+run "echo hello"

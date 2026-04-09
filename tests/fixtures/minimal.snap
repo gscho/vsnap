@@ -1,2 +1,2 @@
-# Minimal valid snap file - just a source
-source("node22")
+# Minimal valid snap file - just a runtime
+runtime node22

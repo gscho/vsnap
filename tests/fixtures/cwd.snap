@@ -1,9 +1,9 @@
-# Test cwd with implicit mkdir
-source("node22")
+# Test workdir with implicit mkdir
+runtime node22
 
-cwd("/vercel/sandbox/my-app")
-run("pwd")
-run("echo hello > greeting.txt")
+workdir /vercel/sandbox/my-app
+run "pwd"
+run "echo hello > greeting.txt"
 
-cwd("/vercel/sandbox/other")
-run("pwd")
+workdir /vercel/sandbox/other
+run "pwd"

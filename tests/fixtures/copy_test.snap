@@ -1,11 +1,13 @@
-# Test copy DSL function
-source("node22")
+# Test copy directive
+runtime node22
 
 # Copy a single file
-copy("./assets/hello.txt", dest="/vercel/sandbox/hello.txt")
+copy ./assets/hello.txt /vercel/sandbox/hello.txt
 
 # Copy a directory
-copy("./assets/config/", dest="/vercel/sandbox/config/")
+copy ./assets/config/ /vercel/sandbox/config/
 
 # Copy with mode
-copy("./assets/scripts/setup.sh", dest="/vercel/sandbox/setup.sh", mode=0o755)
+copy ./assets/scripts/setup.sh /vercel/sandbox/setup.sh {
+    mode 0755
+}

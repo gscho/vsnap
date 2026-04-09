@@ -1,2 +1,2 @@
-# This file has an invalid runtime/source
-source("node99")
+# This file has an invalid runtime
+runtime node99

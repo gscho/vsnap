@@ -1,0 +1,25 @@
+# Integration test: build a snapshot with verifiable content
+runtime node22
+
+# Persist an env var
+env VSNAP_TEST built-with-new-dsl
+
+# Install a package
+install jq
+
+# Create project structure
+workdir /vercel/sandbox/test-project
+mkdir /vercel/sandbox/test-project/config
+
+# Write a config file via heredoc
+file /vercel/sandbox/test-project/config/app.json <<EOF
+{"name": "vsnap-integration-test", "version": "1.0.0"}
+EOF
+
+# Write a marker file
+file /vercel/sandbox/test-project/marker.txt "snapshot-verified"
+
+# Run commands
+run "jq --version"
+run "node --version"
+run "echo 'build complete' > /vercel/sandbox/test-project/build.log"

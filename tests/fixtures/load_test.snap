@@ -1,7 +1,0 @@
-# Main file that loads a library
-load("./lib/utils.snap", "install_tool", "STANDARD_PACKAGES")
-
-source("node22")
-package("install", STANDARD_PACKAGES)
-install_tool("gh", "https://example.com/gh.tar.gz")
-run("echo done")

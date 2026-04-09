@@ -1,5 +1,0 @@
-# Main file that triggers a circular load
-load("./lib/cycle_a.snap", "A_VAL")
-
-source("node22")
-run("echo " + A_VAL)

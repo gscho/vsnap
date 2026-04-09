@@ -1,3 +1,0 @@
-# This file references an undefined name
-source("node22")
-bogus_function("hello")

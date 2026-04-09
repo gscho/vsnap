@@ -335,7 +335,19 @@ def _execute_cwd_step(
 ) -> StepResult:
     """Execute a cwd step: implicitly creates the directory, returns new cwd."""
     t0 = time.monotonic()
-    sandbox.mk_dir(step.path)
+    try:
+        sandbox.mk_dir(step.path)
+    except Exception:
+        # Directory may already exist (e.g. from a git clone source).
+        # Verify it exists by running a quick check; if not, re-raise.
+        exit_code, _, _ = _run_streaming(
+            sandbox, "test", ["-d", step.path], on_output=on_output
+        )
+        if exit_code != 0:
+            raise BuildError(
+                f"workdir failed: directory '{step.path}' does not exist and could not be created",
+                step_type="cwd",
+            )
     duration = int((time.monotonic() - t0) * 1000)
     return StepResult(
         step_type="cwd", detail=step.path, exit_code=0, duration_ms=duration

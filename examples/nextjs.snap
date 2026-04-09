@@ -1,0 +1,30 @@
+# Next.js production snapshot
+#
+# Builds a production-ready Next.js app from a git repo and
+# snapshots the result. Restoring this snapshot gives you a
+# warm sandbox with node_modules installed, .next built, and
+# the Vercel CLI ready to go.
+
+git https://github.com/vercel/next.js.git {
+    runtime node22
+    depth 1
+    revision canary
+}
+
+env NODE_ENV production
+
+# System dependencies
+install git jq
+
+# Install the Vercel CLI globally
+run "npm i -g vercel"
+
+# Build the examples/hello-world app as a representative project
+workdir /vercel/sandbox/examples/hello-world
+run "npm install"
+run "npx next build"
+
+# Verify everything is wired up
+run "node --version"
+run "vercel --version"
+run "ls .next"

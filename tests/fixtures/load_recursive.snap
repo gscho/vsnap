@@ -1,5 +1,0 @@
-# Main file that loads a library which itself loads another library
-load("./lib/dep.snap", "EXTENDED_PACKAGES")
-
-source("node22")
-package("install", EXTENDED_PACKAGES)

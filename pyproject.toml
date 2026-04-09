@@ -1,12 +1,11 @@
 [project]
 name = "vsnap"
 version = "0.1.0"
-description = "A Starlark DSL and CLI for building Vercel Sandbox snapshots"
+description = "Build Vercel Sandbox snapshots from declarative .snap files"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "vercel>=0.5.0",
-    "starlark-go>=1.0.1",
 ]
 
 [project.scripts]

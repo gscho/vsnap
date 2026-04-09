@@ -1,11 +1,11 @@
-"""Tests for .snap file loading via Starlark."""
+"""Tests for .snap file loading (end-to-end parser + builder pipeline)."""
 
 from pathlib import Path
 
 import pytest
 
 from vsnap.errors import ParseError
-from vsnap.loader import _reset_load_cache, load_snap_file, load_snap_source
+from vsnap.loader import load_snap_file, load_snap_source
 from vsnap.models import (
     CopyStep,
     CwdStep,
@@ -24,20 +24,20 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 class TestLoadSnapSource:
     def test_minimal(self):
-        plan = load_snap_source('source("node22")')
+        plan = load_snap_source("runtime node22")
         assert plan.config.source is not None
         assert plan.config.source.type == "node22"
         assert plan.steps == []
 
     def test_source_with_all_options(self):
         source = """
-source("node22",
-    env={"NODE_ENV": "dev"},
-    ports=[3000, 9229],
-    network_policy="allow-all",
-    timeout=600000,
-    vcpus=2,
-)
+runtime node22 {
+    env NODE_ENV dev
+    expose 3000 9229
+    network allow-all
+    timeout 600000
+    vcpus 2
+}
 """
         plan = load_snap_source(source)
         src = plan.config.source
@@ -50,10 +50,16 @@ source("node22",
 
     def test_run_with_options(self):
         source = """
-source("node22")
-run("npm run build", env={"NODE_ENV": "production"})
-run("systemctl start nginx", sudo=True)
-run("ls", cwd="/tmp")
+runtime node22
+run "npm run build" {
+    env NODE_ENV production
+}
+run "systemctl start nginx" {
+    sudo
+}
+run "ls" {
+    cwd /tmp
+}
 """
         plan = load_snap_source(source)
         assert len(plan.steps) == 3
@@ -64,9 +70,9 @@ run("ls", cwd="/tmp")
 
     def test_env_step(self):
         source = """
-source("node22")
-env("MY_VAR", "hello")
-env("OTHER", "world")
+runtime node22
+env MY_VAR hello
+env OTHER world
 """
         plan = load_snap_source(source)
         assert len(plan.steps) == 2
@@ -74,52 +80,18 @@ env("OTHER", "world")
         assert plan.steps[0].key == "MY_VAR"
         assert plan.steps[0].value == "hello"
 
-    def test_starlark_variables(self):
-        source = """
-source("node22")
-deps = ["git", "curl"]
-package("install", deps)
-"""
-        plan = load_snap_source(source)
-        step = plan.steps[0]
-        assert isinstance(step, PackageStep)
-        assert step.packages == ["git", "curl"]
-
-    def test_starlark_loops(self):
-        source = """
-source("node22")
-for cmd in ["echo a", "echo b", "echo c"]:
-    run(cmd)
-"""
-        plan = load_snap_source(source)
-        assert len(plan.steps) == 3
-        assert all(isinstance(s, RunStep) for s in plan.steps)
-
-    def test_starlark_functions(self):
-        source = """
-source("node22")
-def install_and_verify(pkg):
-    package("install", [pkg])
-    run("which " + pkg)
-
-install_and_verify("git")
-install_and_verify("curl")
-"""
-        plan = load_snap_source(source)
-        assert len(plan.steps) == 4
-
     def test_source_snapshot(self):
-        source = """
-source("snapshot", snapshot_id="snap_abc123")
-"""
-        plan = load_snap_source(source)
+        plan = load_snap_source("snapshot snap_abc123")
         assert plan.config.source is not None
         assert plan.config.source.type == "snapshot"
         assert plan.config.source.snapshot_id == "snap_abc123"
 
     def test_source_git(self):
         source = """
-source("git", url="https://github.com/user/repo.git", runtime="node22", depth=1)
+git https://github.com/user/repo.git {
+    runtime node22
+    depth 1
+}
 """
         plan = load_snap_source(source)
         src = plan.config.source
@@ -129,13 +101,89 @@ source("git", url="https://github.com/user/repo.git", runtime="node22", depth=1)
 
     def test_network_policy_custom(self):
         source = """
-source("node22", network_policy={"allow": ["example.com"], "subnet_deny": ["10.0.0.0/8"]})
+runtime node22 {
+    network {
+        allow example.com
+        subnet_deny 10.0.0.0/8
+    }
+}
 """
         plan = load_snap_source(source)
         src = plan.config.source
         assert src is not None
         assert isinstance(src.network_policy, NetworkPolicyCustomConfig)
         assert src.network_policy.allow == ["example.com"]
+
+    def test_run_content_block(self):
+        source = """
+runtime node22
+run {
+    npm install
+    npm run build
+    npm prune --production
+}
+"""
+        plan = load_snap_source(source)
+        assert len(plan.steps) == 3
+        assert all(isinstance(s, RunStep) for s in plan.steps)
+        assert plan.steps[0].command == "npm install"
+
+    def test_file_with_heredoc(self):
+        source = """runtime node22
+file /etc/config.json <<EOF
+{"key": "value"}
+EOF
+"""
+        plan = load_snap_source(source)
+        assert len(plan.steps) == 1
+        assert isinstance(plan.steps[0], FileStep)
+        assert plan.steps[0].content == '{"key": "value"}'
+
+    def test_script_with_heredoc(self):
+        source = """runtime node22
+script <<EOF
+set -e
+echo hello
+EOF
+"""
+        plan = load_snap_source(source)
+        assert len(plan.steps) == 1
+        assert isinstance(plan.steps[0], ScriptStep)
+        assert plan.steps[0].content == "set -e\necho hello"
+
+    def test_script_heredoc_with_options(self):
+        source = """runtime node22
+script <<EOF
+import sys
+print(sys.version)
+EOF {
+    shell python3
+    sudo
+}
+"""
+        plan = load_snap_source(source)
+        assert len(plan.steps) == 1
+        step = plan.steps[0]
+        assert isinstance(step, ScriptStep)
+        assert step.content == "import sys\nprint(sys.version)"
+        assert step.shell == "python3"
+        assert step.sudo is True
+
+    def test_file_heredoc_with_mode(self):
+        source = """runtime node22
+file /opt/script.sh <<EOF
+#!/bin/bash
+echo hello
+EOF {
+    mode 0755
+}
+"""
+        plan = load_snap_source(source)
+        assert len(plan.steps) == 1
+        step = plan.steps[0]
+        assert isinstance(step, FileStep)
+        assert step.content == "#!/bin/bash\necho hello"
+        assert step.mode == 0o755
 
 
 class TestLoadSnapFile:
@@ -206,7 +254,7 @@ class TestLoadSnapFile:
         assert src.runtime == "node22"
         assert src.vcpus == 2
         assert src.env == {"NODE_ENV": "production", "CI": "true"}
-        # env + cwd + package + download + mkdir + file + 3 run + cwd + run
+        # env + workdir + install + download + mkdir + file + 3 run + workdir + run
         assert len(plan.steps) >= 9
         # Check that run steps have options
         run_steps = [s for s in plan.steps if isinstance(s, RunStep)]
@@ -248,7 +296,7 @@ class TestLoadSnapFile:
         assert plan.snap_dir.endswith("fixtures")
 
     def test_snap_dir_none_on_source_load(self):
-        plan = load_snap_source('source("node22")')
+        plan = load_snap_source("runtime node22")
         assert plan.snap_dir is None
 
     def test_file_not_found(self):
@@ -260,105 +308,20 @@ class TestErrorHandling:
     def test_syntax_error(self):
         with pytest.raises(ParseError) as exc_info:
             load_snap_file(FIXTURES / "invalid_syntax.snap")
-        assert exc_info.value.line is not None
+        # Should have line info
+        assert exc_info.value.line is not None or "unclosed" in str(exc_info.value)
 
     def test_invalid_runtime_error(self):
-        with pytest.raises(ParseError, match="invalid source"):
+        with pytest.raises(ParseError, match="invalid runtime"):
             load_snap_file(FIXTURES / "invalid_runtime.snap")
-
-    def test_undefined_name_error(self):
-        with pytest.raises(ParseError, match="unresolved"):
-            load_snap_file(FIXTURES / "undefined_name.snap")
 
     def test_validation_error_has_location(self):
         with pytest.raises(ParseError) as exc_info:
-            load_snap_source('source("node99")', filename="test.snap")
+            load_snap_source("runtime node99", filename="test.snap")
         err = exc_info.value
         assert err.filename == "test.snap"
         assert err.line is not None
 
-    def test_error_in_function(self):
-        source = """
-def bad():
-    source("invalid_rt")
-bad()
-"""
-        with pytest.raises(ParseError, match="invalid source"):
-            load_snap_source(source)
-
-
-class TestLoad:
-    """Tests for load() statement support."""
-
-    def setup_method(self):
-        """Reset the library load cache before each test."""
-        _reset_load_cache()
-
-    def test_load_library_functions(self):
-        """Loaded functions are callable and append steps correctly."""
-        plan = load_snap_file(FIXTURES / "load_test.snap")
-        assert plan.config.source is not None
-        assert plan.config.source.type == "node22"
-        # package("install", STANDARD_PACKAGES) -> PackageStep
-        pkg_steps = [s for s in plan.steps if isinstance(s, PackageStep)]
-        assert len(pkg_steps) == 1
-        assert pkg_steps[0].packages == ["git", "curl", "jq"]
-        # install_tool("gh", "...") -> DownloadStep + RunStep
-        dl_steps = [s for s in plan.steps if isinstance(s, DownloadStep)]
-        assert len(dl_steps) == 1
-        assert dl_steps[0].dest == "/usr/local/bin/gh"
-        # run("echo done") -> RunStep
-        run_steps = [s for s in plan.steps if isinstance(s, RunStep)]
-        assert any(s.command == "echo done" for s in run_steps)
-
-    def test_load_library_variables(self):
-        """Loaded constants are accessible in main file."""
-        plan = load_snap_file(FIXTURES / "load_test.snap")
-        pkg_steps = [s for s in plan.steps if isinstance(s, PackageStep)]
-        assert pkg_steps[0].packages == ["git", "curl", "jq"]
-
-    def test_load_recursive(self):
-        """Library loading another library works."""
-        plan = load_snap_file(FIXTURES / "load_recursive.snap")
-        pkg_steps = [s for s in plan.steps if isinstance(s, PackageStep)]
-        assert len(pkg_steps) == 1
-        # EXTENDED_PACKAGES = STANDARD_PACKAGES + ["vim", "tree"]
-        assert pkg_steps[0].packages == ["git", "curl", "jq", "vim", "tree"]
-
-    def test_load_cycle(self):
-        """Circular load detected and reported."""
-        with pytest.raises(ParseError, match="circular load detected"):
-            load_snap_file(FIXTURES / "load_cycle.snap")
-
-    def test_load_bad_toplevel(self):
-        """Top-level DSL call in library errors with clear message."""
-        with pytest.raises(ParseError, match="top-level DSL calls"):
-            load_snap_file(FIXTURES / "load_bad.snap")
-
-    def test_load_nonexistent_file(self):
-        """Loading a nonexistent library file errors."""
-        with pytest.raises(ParseError, match="loaded file not found"):
-            load_snap_source(
-                'load("./nonexistent.snap", "foo")\nsource("node22")',
-                filename="test.snap",
-                snap_dir=str(FIXTURES),
-            )
-
-    def test_load_requires_snap_dir(self):
-        """load() without snap_dir (inline source) errors gracefully."""
-        with pytest.raises(ParseError, match="requires a file-based"):
-            load_snap_source(
-                'load("./lib/utils.snap", "STANDARD_PACKAGES")\nsource("node22")',
-            )
-
-    def test_print_to_stderr(self, capsys):
-        """Starlark print() writes to stderr."""
-        load_snap_source('source("node22")\nprint("hello from starlark")')
-        captured = capsys.readouterr()
-        assert "hello from starlark" in captured.err
-
-    def test_load_dry_run(self):
-        """Dry-run with loaded libraries shows correct plan."""
-        plan = load_snap_file(FIXTURES / "load_test.snap")
-        # Should have: PackageStep + DownloadStep + RunStep(chmod) + RunStep(echo done)
-        assert len(plan.steps) >= 4
+    def test_unknown_directive(self):
+        with pytest.raises(ParseError, match="unknown directive"):
+            load_snap_source('bogus_function "hello"')

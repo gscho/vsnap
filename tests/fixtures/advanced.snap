@@ -1,35 +1,23 @@
-# Advanced example using Starlark features
-source("node22",
-    vcpus=2,
-    env={"NODE_ENV": "production", "CI": "true"},
-    ports=[3000, 9229],
-    network_policy="allow-all",
-)
+runtime node22 {
+    vcpus 2
+    env NODE_ENV production
+    env CI true
+    expose 3000 9229
+    network allow-all
+}
 
-# Variables and loops
-deps = ["git", "curl", "jq", "make"]
-package("install", deps)
+install git curl jq make
 
-# Helper function
-def setup_tool(name, url, dest):
-    download(url, dest=dest, extract=True)
-    run("chmod +x " + dest + "/" + name)
+download https://example.com/tool-v1.0.tar.gz {
+    dest /usr/local/bin
+    extract
+}
+run "chmod +x /usr/local/bin/tool"
 
-setup_tool(
-    "tool",
-    "https://example.com/tool-v1.0.tar.gz",
-    "/usr/local/bin",
-)
+file /etc/app/config.json <<JSON
+{"debug": false}
+JSON
 
-# Inline file
-file("/etc/app/config.json", content='{"debug": false}', mode=0o644)
-
-# Multiple run commands
-commands = [
-    "npm install",
-    "npm run build",
-    "npm prune --production",
-]
-
-for cmd in commands:
-    run(cmd)
+run "npm install"
+run "npm run build"
+run "npm prune --production"

@@ -8,7 +8,7 @@ class VsnapError(Exception):
 
 
 class ParseError(VsnapError):
-    """Error parsing a .snap file (Starlark syntax/resolve/eval error)."""
+    """Error parsing a .snap file (syntax, validation, or structural error)."""
 
     def __init__(
         self,

@@ -3,13 +3,13 @@ snapshot snap_base123 {
     runtime node22
     vcpus 2
     timeout 300000
-    env NODE_ENV production
-    env CI true
+    env NODE_ENV=production
+    env CI=true
     expose 3000 9229
 }
 
 # Persistent env var (survives snapshot restore)
-env CUSTOM_VAR hello
+env CUSTOM_VAR=hello
 
 # Set up project directory
 workdir /vercel/sandbox/my-app
@@ -32,7 +32,7 @@ EOF
 # Build with per-command options
 run "npm install"
 run "npm run build" {
-    env NODE_ENV production
+    env NODE_ENV=production
 }
 run "systemctl start nginx" {
     sudo

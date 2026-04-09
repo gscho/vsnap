@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
+import os
+import re
 import time
 from pathlib import Path, PurePosixPath
 from typing import Callable
@@ -29,6 +32,135 @@ from vsnap.models import (
 
 # Type for the streaming output callback: (stream: "stdout"|"stderr", data: str) -> None
 OutputCallback = Callable[[str, str], None]
+
+# Pattern for ${VAR_NAME} interpolation.
+# Matches:
+#   $${  -> escape, produces literal ${
+#   ${IDENTIFIER} -> resolve from os.environ
+# Does NOT match plain $VAR, $1, $(cmd), etc.
+_ENV_VAR_PATTERN = re.compile(r"\$\$\{" r"|" r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _resolve_env(value: str) -> str:
+    """Resolve ${VAR_NAME} patterns in a string from os.environ.
+
+    - ${VAR} is resolved from the host environment (os.environ).
+    - $${...} is an escape sequence that produces a literal ${...}.
+    - All other $ patterns (e.g. $HOME, $1, $(cmd)) pass through unchanged.
+
+    Raises BuildError if a referenced variable is not defined.
+    """
+
+    def _replace(match: re.Match[str]) -> str:
+        full = match.group(0)
+        if full == "$${":
+            return "${"
+        var_name = match.group(1)
+        value = os.environ.get(var_name)
+        if value is None:
+            raise BuildError(
+                f"undefined environment variable '${{{var_name}}}'; "
+                f"add it to .env.local or set it in the host environment"
+            )
+        return value
+
+    return _ENV_VAR_PATTERN.sub(_replace, value)
+
+
+def _resolve_str_or_none(value: str | None) -> str | None:
+    """Resolve env vars in an optional string."""
+    if value is None:
+        return None
+    return _resolve_env(value)
+
+
+def _resolve_dict_or_none(d: dict[str, str] | None) -> dict[str, str] | None:
+    """Resolve env vars in all values of an optional dict."""
+    if d is None:
+        return None
+    return {k: _resolve_env(v) for k, v in d.items()}
+
+
+def _resolve_source_config(source: SourceConfig | None) -> SourceConfig | None:
+    """Resolve ${VAR} patterns in all string fields of a SourceConfig."""
+    if source is None:
+        return None
+    return SourceConfig(
+        type=source.type,
+        runtime=_resolve_str_or_none(source.runtime),
+        timeout=source.timeout,
+        vcpus=source.vcpus,
+        env={k: _resolve_env(v) for k, v in source.env.items()} if source.env else {},
+        ports=list(source.ports),
+        network_policy=source.network_policy,
+        snapshot_id=_resolve_str_or_none(source.snapshot_id),
+        url=_resolve_str_or_none(source.url),
+        depth=source.depth,
+        revision=_resolve_str_or_none(source.revision),
+        username=_resolve_str_or_none(source.username),
+        password=_resolve_str_or_none(source.password),
+    )
+
+
+def _resolve_step(step: Step) -> Step:
+    """Resolve ${VAR} patterns in all string fields of a build step.
+
+    Returns a new step instance with resolved values. Non-string fields
+    (bools, ints, None) are copied as-is. Dict[str, str] fields (env, headers)
+    have their values resolved.
+    """
+    if isinstance(step, RunStep):
+        return RunStep(
+            command=_resolve_env(step.command),
+            sudo=step.sudo,
+            cwd=_resolve_str_or_none(step.cwd),
+            env=_resolve_dict_or_none(step.env),
+        )
+    elif isinstance(step, ScriptStep):
+        return ScriptStep(
+            content=_resolve_str_or_none(step.content),
+            src=_resolve_str_or_none(step.src),
+            sudo=step.sudo,
+            shell=step.shell,
+            cwd=_resolve_str_or_none(step.cwd),
+            env=_resolve_dict_or_none(step.env),
+        )
+    elif isinstance(step, DownloadStep):
+        return DownloadStep(
+            url=_resolve_env(step.url),
+            dest=_resolve_env(step.dest),
+            extract=step.extract,
+            checksum=_resolve_str_or_none(step.checksum),
+            headers=_resolve_dict_or_none(step.headers),
+        )
+    elif isinstance(step, FileStep):
+        return FileStep(
+            path=_resolve_env(step.path),
+            content=_resolve_env(step.content),
+            mode=step.mode,
+        )
+    elif isinstance(step, EnvStep):
+        return EnvStep(
+            key=_resolve_env(step.key),
+            value=_resolve_env(step.value),
+        )
+    elif isinstance(step, CopyStep):
+        return CopyStep(
+            src=_resolve_env(step.src),
+            dest=_resolve_env(step.dest),
+            mode=step.mode,
+        )
+    elif isinstance(step, CwdStep):
+        return CwdStep(path=_resolve_env(step.path))
+    elif isinstance(step, MkdirStep):
+        return MkdirStep(path=_resolve_env(step.path))
+    elif isinstance(step, PackageStep):
+        return PackageStep(
+            action=step.action,
+            packages=[_resolve_env(p) for p in step.packages],
+        )
+    else:
+        return step
 
 
 def _build_network_policy(
@@ -201,6 +333,11 @@ def _execute_download_step(
         download_target = "/tmp/_vsnap_download"
 
     cmd = f"curl -fsSL '{step.url}' -o '{download_target}'"
+    if step.headers:
+        for name, value in step.headers.items():
+            # Escape single quotes in value for safe shell embedding
+            safe_value = value.replace("'", "'\\''")
+            cmd += f" -H '{name}: {safe_value}'"
     exit_code, stdout, stderr = _run_streaming(
         sandbox,
         "bash",
@@ -541,8 +678,9 @@ def execute_build(
 
     try:
         # Build sandbox creation kwargs from SourceConfig
+        # Resolve ${VAR} patterns from os.environ before using any values
         create_kwargs: dict[str, object] = {}
-        source_cfg = plan.config.source
+        source_cfg = _resolve_source_config(plan.config.source)
 
         if source_cfg is not None:
             # Runtime
@@ -594,6 +732,9 @@ def execute_build(
         for i, step in enumerate(plan.steps):
             if on_step_start:
                 on_step_start(i, step)
+
+            # Resolve ${VAR} patterns from os.environ in all string fields
+            step = _resolve_step(step)
 
             try:
                 if isinstance(step, CwdStep):

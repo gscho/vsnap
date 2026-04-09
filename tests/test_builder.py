@@ -63,8 +63,8 @@ class TestSourceDirectives:
                     block=[
                         _d("vcpus", ["2"]),
                         _d("timeout", ["600000"]),
-                        _d("env", ["NODE_ENV", "dev"]),
-                        _d("env", ["CI", "true"]),
+                        _d("env", ["NODE_ENV=dev"]),
+                        _d("env", ["CI=true"]),
                         _d("expose", ["3000", "9229"]),
                         _d("network", ["allow-all"]),
                     ],
@@ -347,7 +347,7 @@ class TestEnvStep:
         plan = build(
             [
                 _d("runtime", ["node22"]),
-                _d("env", ["MY_VAR", "hello"]),
+                _d("env", ["MY_VAR=hello"]),
             ]
         )
         assert len(plan.steps) == 1
@@ -355,13 +355,17 @@ class TestEnvStep:
         assert plan.steps[0].key == "MY_VAR"
         assert plan.steps[0].value == "hello"
 
-    def test_env_requires_two_args(self):
-        with pytest.raises(ParseError, match="requires exactly two arguments"):
+    def test_env_requires_key_value_format(self):
+        with pytest.raises(ParseError, match="requires KEY=VALUE format"):
             build([_d("runtime", ["node22"]), _d("env", ["KEY"])])
+
+    def test_env_requires_single_arg(self):
+        with pytest.raises(ParseError, match="requires KEY=VALUE format"):
+            build([_d("runtime", ["node22"]), _d("env", ["KEY", "VALUE"])])
 
     def test_env_empty_key(self):
         with pytest.raises(ParseError, match="cannot be empty"):
-            build([_d("runtime", ["node22"]), _d("env", ["", "value"])])
+            build([_d("runtime", ["node22"]), _d("env", ["=value"])])
 
 
 class TestPackageSteps:
@@ -429,7 +433,7 @@ class TestRunSteps:
                     block=[
                         _d("sudo", []),
                         _d("cwd", ["/opt"]),
-                        _d("env", ["CI", "true"]),
+                        _d("env", ["CI=true"]),
                     ],
                 ),
             ]
@@ -440,26 +444,22 @@ class TestRunSteps:
         assert step.cwd == "/opt"
         assert step.env == {"CI": "true"}
 
-    def test_run_content_block(self):
-        plan = build(
-            [
-                _d("runtime", ["node22"]),
-                _d(
-                    "run",
-                    [],
-                    body=[
-                        "npm install",
-                        "npm run build",
-                        "npm prune --production",
-                    ],
-                ),
-            ]
-        )
-        assert len(plan.steps) == 3
-        assert all(isinstance(s, RunStep) for s in plan.steps)
-        assert plan.steps[0].command == "npm install"
-        assert plan.steps[1].command == "npm run build"
-        assert plan.steps[2].command == "npm prune --production"
+    def test_run_content_block_rejected(self):
+        with pytest.raises(ParseError, match="multi-line run blocks are not supported"):
+            build(
+                [
+                    _d("runtime", ["node22"]),
+                    _d(
+                        "run",
+                        [],
+                        body=[
+                            "npm install",
+                            "npm run build",
+                            "npm prune --production",
+                        ],
+                    ),
+                ]
+            )
 
     def test_run_empty_command(self):
         with pytest.raises(ParseError, match="cannot be empty"):
@@ -549,7 +549,7 @@ class TestScriptStep:
                         _d("sudo", []),
                         _d("shell", ["python3"]),
                         _d("cwd", ["/tmp"]),
-                        _d("env", ["CI", "true"]),
+                        _d("env", ["CI=true"]),
                     ],
                 ),
             ]
@@ -572,7 +572,7 @@ class TestScriptStep:
                         _d("shell", ["python3"]),
                         _d("sudo", []),
                         _d("cwd", ["/opt"]),
-                        _d("env", ["CI", "true"]),
+                        _d("env", ["CI=true"]),
                     ],
                 ),
             ]
@@ -754,13 +754,95 @@ class TestDownloadStep:
                 ]
             )
 
+    def test_download_with_headers(self):
+        plan = build(
+            [
+                _d("runtime", ["node22"]),
+                _d(
+                    "download",
+                    ["https://example.com/file"],
+                    block=[
+                        _d("dest", ["/tmp/file"]),
+                        _d(
+                            "headers",
+                            [],
+                            block=[
+                                _d("Authorization", ["Bearer secret123"]),
+                                _d("X-Custom", ["value"]),
+                            ],
+                        ),
+                    ],
+                ),
+            ]
+        )
+        step = plan.steps[0]
+        assert isinstance(step, DownloadStep)
+        assert step.headers == {
+            "Authorization": "Bearer secret123",
+            "X-Custom": "value",
+        }
+
+    def test_headers_requires_block(self):
+        with pytest.raises(ParseError, match="headers requires a block"):
+            build(
+                [
+                    _d("runtime", ["node22"]),
+                    _d(
+                        "download",
+                        ["https://example.com/file"],
+                        block=[
+                            _d("dest", ["/tmp/file"]),
+                            _d("headers", ["invalid"]),
+                        ],
+                    ),
+                ]
+            )
+
+    def test_header_requires_one_value(self):
+        with pytest.raises(ParseError, match="requires exactly one value"):
+            build(
+                [
+                    _d("runtime", ["node22"]),
+                    _d(
+                        "download",
+                        ["https://example.com/file"],
+                        block=[
+                            _d("dest", ["/tmp/file"]),
+                            _d(
+                                "headers",
+                                [],
+                                block=[
+                                    _d("Authorization", []),
+                                ],
+                            ),
+                        ],
+                    ),
+                ]
+            )
+
+    def test_download_without_headers(self):
+        plan = build(
+            [
+                _d("runtime", ["node22"]),
+                _d(
+                    "download",
+                    ["https://example.com/file"],
+                    block=[
+                        _d("dest", ["/tmp/file"]),
+                    ],
+                ),
+            ]
+        )
+        step = plan.steps[0]
+        assert step.headers is None
+
 
 class TestStepOrdering:
     def test_steps_in_source_order(self):
         plan = build(
             [
                 _d("runtime", ["node22"]),
-                _d("env", ["K", "V"]),
+                _d("env", ["K=V"]),
                 _d("install", ["git"]),
                 _d("run", ["echo hello"]),
                 _d("workdir", ["/app"]),

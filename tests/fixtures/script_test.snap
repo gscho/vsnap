@@ -20,5 +20,5 @@ script "import sys; print(sys.version)" {
 # With options
 script "echo build" {
     cwd /tmp
-    env CI true
+    env CI=true
 }

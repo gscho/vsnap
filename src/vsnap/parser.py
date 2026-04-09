@@ -195,7 +195,7 @@ def _parse_directive(
 
 # Directives that use content blocks (body) when opened with { and no args
 # before the {. For these, each line in the block is raw text, not a sub-directive.
-_CONTENT_BLOCK_DIRECTIVES = {"run"}
+_CONTENT_BLOCK_DIRECTIVES: set[str] = set()
 
 
 def _parse_block(

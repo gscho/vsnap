@@ -1,0 +1,11 @@
+# Download with authenticated headers
+runtime node22
+
+download https://private.example.com/asset.tar.gz {
+    dest /usr/local/bin
+    extract
+    headers {
+        Authorization "Bearer ${API_TOKEN}"
+        X-Custom-Header static-value
+    }
+}

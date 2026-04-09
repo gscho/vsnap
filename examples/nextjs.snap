@@ -11,7 +11,7 @@ git https://github.com/vercel/next.js.git {
     revision canary
 }
 
-env NODE_ENV production
+env NODE_ENV=production
 
 # System dependencies
 install git jq

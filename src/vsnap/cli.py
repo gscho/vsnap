@@ -21,73 +21,11 @@ def _load_env() -> None:
     load_dotenv(".env.local", override=False)
 
 
-def main(argv: list[str] | None = None) -> None:
-    # Load .env.local before anything else so VERCEL_OIDC_TOKEN
-    # is available for the SDK's credential resolution.
-    _load_env()
-
-    parser = argparse.ArgumentParser(
-        prog="vsnap",
-        description="Build Vercel Sandbox snapshots from .snap files",
-    )
-    parser.add_argument("--version", action="version", version=f"vsnap {__version__}")
-
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    # -- build command --
-    build_parser = subparsers.add_parser(
-        "build",
-        help="Parse, execute, and snapshot a .snap file",
-    )
-    build_parser.add_argument("file", help="Path to the .snap file")
-    build_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Parse and validate only, print the build plan without executing",
-    )
-    build_parser.add_argument(
-        "--output",
-        choices=["text", "json"],
-        default="text",
-        help="Output format (default: text)",
-    )
-    build_parser.add_argument(
-        "--quiet",
-        "-q",
-        action="store_true",
-        help="Suppress streaming command output during build",
-    )
-    build_parser.add_argument(
-        "--env",
-        action="append",
-        default=[],
-        metavar="KEY=VALUE",
-        help="Extra environment variables (repeatable)",
-    )
-    build_parser.add_argument("--token", help="Vercel API token")
-    build_parser.add_argument("--project-id", help="Vercel project ID")
-    build_parser.add_argument("--team-id", help="Vercel team ID")
-
-    args = parser.parse_args(argv)
-
-    if args.command == "build":
-        _cmd_build(args)
-
-
-def _cmd_build(args: argparse.Namespace) -> None:
+def _load_and_apply_env(args: argparse.Namespace, is_json: bool) -> "BuildPlan | None":  # noqa: F821
+    """Load a .snap file and apply --env overrides. Returns the plan or exits."""
     from vsnap.loader import load_snap_file
-    from vsnap.output import (
-        _describe_step,
-        format_build_result_json,
-        format_build_result_text,
-        format_error_json,
-        format_plan_json,
-        format_plan_text,
-    )
+    from vsnap.output import format_error_json
 
-    is_json = args.output == "json"
-
-    # Parse the .snap file
     try:
         plan = load_snap_file(args.file)
     except (ParseError, FileNotFoundError) as e:
@@ -115,13 +53,101 @@ def _cmd_build(args: argparse.Namespace) -> None:
             key, value = env_str.split("=", 1)
             plan.config.source.env[key] = value
 
-    # Dry run: just print the plan
-    if args.dry_run:
-        if is_json:
-            print(format_plan_json(plan))
-        else:
-            print(format_plan_text(plan))
-        return
+    return plan
+
+
+def main(argv: list[str] | None = None) -> None:
+    # Load .env.local before anything else so VERCEL_OIDC_TOKEN
+    # is available for the SDK's credential resolution.
+    _load_env()
+
+    parser = argparse.ArgumentParser(
+        prog="vsnap",
+        description="Build Vercel Sandbox snapshots from .snap files",
+    )
+    parser.add_argument("--version", action="version", version=f"vsnap {__version__}")
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # -- plan command --
+    plan_parser = subparsers.add_parser(
+        "plan",
+        help="Parse and validate a .snap file, print the build plan without executing",
+    )
+    plan_parser.add_argument("file", help="Path to the .snap file")
+    plan_parser.add_argument(
+        "--output",
+        choices=["text", "json"],
+        default="text",
+        help="Output format (default: text)",
+    )
+    plan_parser.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Extra environment variables (repeatable)",
+    )
+
+    # -- build command --
+    build_parser = subparsers.add_parser(
+        "build",
+        help="Parse, execute, and snapshot a .snap file",
+    )
+    build_parser.add_argument("file", help="Path to the .snap file")
+    build_parser.add_argument(
+        "--output",
+        choices=["text", "json"],
+        default="text",
+        help="Output format (default: text)",
+    )
+    build_parser.add_argument(
+        "--quiet",
+        "-q",
+        action="store_true",
+        help="Suppress streaming command output during build",
+    )
+    build_parser.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Extra environment variables (repeatable)",
+    )
+    build_parser.add_argument("--token", help="Vercel API token")
+    build_parser.add_argument("--project-id", help="Vercel project ID")
+    build_parser.add_argument("--team-id", help="Vercel team ID")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "plan":
+        _cmd_plan(args)
+    elif args.command == "build":
+        _cmd_build(args)
+
+
+def _cmd_plan(args: argparse.Namespace) -> None:
+    from vsnap.output import format_plan_json, format_plan_text
+
+    is_json = args.output == "json"
+    plan = _load_and_apply_env(args, is_json)
+
+    if is_json:
+        print(format_plan_json(plan))
+    else:
+        print(format_plan_text(plan))
+
+
+def _cmd_build(args: argparse.Namespace) -> None:
+    from vsnap.output import (
+        _describe_step,
+        format_build_result_json,
+        format_build_result_text,
+        format_error_json,
+    )
+
+    is_json = args.output == "json"
+    plan = _load_and_apply_env(args, is_json)
 
     # Execute the build
     from vsnap.executor import execute_build

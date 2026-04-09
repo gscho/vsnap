@@ -32,7 +32,7 @@ class TestLoadSnapSource:
     def test_source_with_all_options(self):
         source = """
 runtime node22 {
-    env NODE_ENV dev
+    env NODE_ENV=dev
     expose 3000 9229
     network allow-all
     timeout 600000
@@ -52,7 +52,7 @@ runtime node22 {
         source = """
 runtime node22
 run "npm run build" {
-    env NODE_ENV production
+    env NODE_ENV=production
 }
 run "systemctl start nginx" {
     sudo
@@ -71,8 +71,8 @@ run "ls" {
     def test_env_step(self):
         source = """
 runtime node22
-env MY_VAR hello
-env OTHER world
+env MY_VAR=hello
+env OTHER=world
 """
         plan = load_snap_source(source)
         assert len(plan.steps) == 2
@@ -114,7 +114,29 @@ runtime node22 {
         assert isinstance(src.network_policy, NetworkPolicyCustomConfig)
         assert src.network_policy.allow == ["example.com"]
 
-    def test_run_content_block(self):
+    def test_download_with_headers(self):
+        source = """
+runtime node22
+download https://example.com/asset.tar.gz {
+    dest /usr/local/bin
+    extract
+    headers {
+        Authorization "Bearer ${API_TOKEN}"
+        X-Custom static-value
+    }
+}
+"""
+        plan = load_snap_source(source)
+        assert len(plan.steps) == 1
+        step = plan.steps[0]
+        assert isinstance(step, DownloadStep)
+        assert step.headers == {
+            "Authorization": "Bearer ${API_TOKEN}",
+            "X-Custom": "static-value",
+        }
+        assert step.extract is True
+
+    def test_run_content_block_rejected(self):
         source = """
 runtime node22
 run {
@@ -123,10 +145,8 @@ run {
     npm prune --production
 }
 """
-        plan = load_snap_source(source)
-        assert len(plan.steps) == 3
-        assert all(isinstance(s, RunStep) for s in plan.steps)
-        assert plan.steps[0].command == "npm install"
+        with pytest.raises(ParseError, match="multi-line run blocks are not supported"):
+            load_snap_source(source)
 
     def test_file_with_heredoc(self):
         source = """runtime node22

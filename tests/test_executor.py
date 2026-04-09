@@ -1,7 +1,5 @@
 """Tests for executor environment variable resolution."""
 
-import os
-
 import pytest
 
 from vsnap.errors import BuildError

@@ -166,9 +166,7 @@ class TestPlanCopyScript:
         )
         out = capsys.readouterr().out
         data = json.loads(out)
-        copy_steps = [
-            s for s in data["steps"] if "src" in s and "dest" in s and "mode" in s
-        ]
+        copy_steps = [s for s in data["steps"] if "src" in s and "dest" in s and "mode" in s]
         assert len(copy_steps) >= 1
 
 
@@ -190,7 +188,7 @@ class TestPlanDownloadHeaders:
         )
         out = capsys.readouterr().out
         data = json.loads(out)
-        dl_steps = [s for s in data["steps"] if "headers" in s and s["headers"]]
+        dl_steps = [s for s in data["steps"] if s.get("headers")]
         assert len(dl_steps) == 1
         headers = dl_steps[0]["headers"]
         # Plan should show raw ${...} templates, NOT resolved values

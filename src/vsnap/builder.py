@@ -7,7 +7,7 @@ executor expects.
 
 from __future__ import annotations
 
-from vsnap.errors import ParseError, ValidationError
+from vsnap.errors import ParseError
 from vsnap.models import (
     BuildPlan,
     CopyStep,
@@ -28,6 +28,7 @@ from vsnap.parser import Directive
 
 VALID_RUNTIMES = {"node24", "node22", "python3.13"}
 VALID_NETWORK_POLICIES = {"allow-all", "deny-all"}
+_VALID_RUNTIMES_STR = ", ".join(sorted(VALID_RUNTIMES))
 
 
 def _parse_env_arg(d: Directive, context: str = "") -> tuple[str, str]:
@@ -112,7 +113,8 @@ def build(
         if d.name in _SOURCE_DIRECTIVES:
             if config.source is not None:
                 raise ParseError(
-                    message="source already defined (only one of runtime/snapshot/git/tarball allowed)",
+                    message="source already defined"
+                    " (only one of runtime/snapshot/git/tarball allowed)",
                     filename=d.filename,
                     line=d.line,
                 )
@@ -159,7 +161,7 @@ def _build_runtime_source(d: Directive) -> SourceConfig:
     runtime_name = d.args[0]
     if runtime_name not in VALID_RUNTIMES:
         raise ParseError(
-            message=f"invalid runtime '{runtime_name}', must be one of: {', '.join(sorted(VALID_RUNTIMES))}",
+            message=f"invalid runtime '{runtime_name}', must be one of: {_VALID_RUNTIMES_STR}",
             filename=d.filename,
             line=d.line,
         )
@@ -191,7 +193,7 @@ def _build_snapshot_source(d: Directive) -> SourceConfig:
 
     if runtime is not None and runtime not in VALID_RUNTIMES:
         raise ParseError(
-            message=f"invalid runtime '{runtime}', must be one of: {', '.join(sorted(VALID_RUNTIMES))}",
+            message=f"invalid runtime '{runtime}', must be one of: {_VALID_RUNTIMES_STR}",
             filename=d.filename,
             line=d.line,
         )
@@ -227,7 +229,7 @@ def _build_git_source(d: Directive) -> SourceConfig:
 
     if runtime is not None and runtime not in VALID_RUNTIMES:
         raise ParseError(
-            message=f"invalid runtime '{runtime}', must be one of: {', '.join(sorted(VALID_RUNTIMES))}",
+            message=f"invalid runtime '{runtime}', must be one of: {_VALID_RUNTIMES_STR}",
             filename=d.filename,
             line=d.line,
         )
@@ -263,7 +265,7 @@ def _build_tarball_source(d: Directive) -> SourceConfig:
 
     if runtime is not None and runtime not in VALID_RUNTIMES:
         raise ParseError(
-            message=f"invalid runtime '{runtime}', must be one of: {', '.join(sorted(VALID_RUNTIMES))}",
+            message=f"invalid runtime '{runtime}', must be one of: {_VALID_RUNTIMES_STR}",
             filename=d.filename,
             line=d.line,
         )
@@ -325,7 +327,7 @@ def _parse_source_block(
                         message=f"expose port must be an integer, got '{port_str}'",
                         filename=sub.filename,
                         line=sub.line,
-                    )
+                    ) from None
                 if not (1 <= port <= 65535):
                     raise ParseError(
                         message=f"expose port must be between 1 and 65535, got {port}",
@@ -351,7 +353,7 @@ def _parse_source_block(
                     message=f"timeout must be an integer, got '{sub.args[0]}'",
                     filename=sub.filename,
                     line=sub.line,
-                )
+                ) from None
             if timeout <= 0:
                 raise ParseError(
                     message=f"timeout must be positive, got {timeout}",
@@ -373,7 +375,7 @@ def _parse_source_block(
                     message=f"vcpus must be an integer, got '{sub.args[0]}'",
                     filename=sub.filename,
                     line=sub.line,
-                )
+                ) from None
             if vcpus <= 0:
                 raise ParseError(
                     message=f"vcpus must be positive, got {vcpus}",
@@ -405,7 +407,9 @@ def _parse_network_policy(
         policy = sub.args[0]
         if policy not in VALID_NETWORK_POLICIES:
             raise ParseError(
-                message=f"invalid network policy '{policy}', must be one of: {', '.join(sorted(VALID_NETWORK_POLICIES))} or a block with allow/subnet_allow/subnet_deny",
+                message=f"invalid network policy '{policy}', must be one of:"
+                f" {', '.join(sorted(VALID_NETWORK_POLICIES))}"
+                " or a block with allow/subnet_allow/subnet_deny",
                 filename=sub.filename,
                 line=sub.line,
             )
@@ -426,7 +430,8 @@ def _parse_network_policy(
                 subnet_deny = list(item.args)
             else:
                 raise ParseError(
-                    message=f"unknown network sub-directive '{item.name}', expected allow/subnet_allow/subnet_deny",
+                    message=f"unknown network sub-directive '{item.name}',"
+                    " expected allow/subnet_allow/subnet_deny",
                     filename=item.filename,
                     line=item.line,
                 )
@@ -476,7 +481,7 @@ def _extract_block_int(d: Directive, name: str) -> int | None:
                         message=f"{name} must be an integer, got '{val}'",
                         filename=sub.filename,
                         line=sub.line,
-                    )
+                    ) from None
         raise  # shouldn't reach here
 
 
@@ -570,7 +575,7 @@ def _build_mkdir_step(d: Directive) -> MkdirStep:
     return MkdirStep(path=path)
 
 
-def _build_run_steps(d: Directive) -> list[RunStep]:
+def _build_run_steps(d: Directive) -> list[Step]:
     """Build RunStep(s) from `run "cmd"` or `run "cmd" { options }`.
 
     - `run "command"` -> single RunStep
@@ -579,7 +584,8 @@ def _build_run_steps(d: Directive) -> list[RunStep]:
     # Multi-command content blocks are no longer supported
     if d.body is not None:
         raise ParseError(
-            message="multi-line run blocks are not supported; use 'script' with a heredoc or file instead",
+            message="multi-line run blocks are not supported;"
+            " use 'script' with a heredoc or file instead",
             filename=d.filename,
             line=d.line,
         )
@@ -589,7 +595,8 @@ def _build_run_steps(d: Directive) -> list[RunStep]:
         # Detect run { ... } (no command arg, but has a block) and give a helpful message
         if d.block is not None:
             raise ParseError(
-                message="multi-line run blocks are not supported; use 'script' with a heredoc or file instead",
+                message="multi-line run blocks are not supported;"
+                " use 'script' with a heredoc or file instead",
                 filename=d.filename,
                 line=d.line,
             )
@@ -878,7 +885,8 @@ def _build_download_step(d: Directive) -> DownloadStep:
                 for header_dir in sub.block:
                     if len(header_dir.args) != 1:
                         raise ParseError(
-                            message=f"header '{header_dir.name}' requires exactly one value argument",
+                            message=f"header '{header_dir.name}'"
+                            " requires exactly one value argument",
                             filename=header_dir.filename,
                             line=header_dir.line,
                         )
@@ -897,9 +905,7 @@ def _build_download_step(d: Directive) -> DownloadStep:
             line=d.line,
         )
 
-    return DownloadStep(
-        url=url, dest=dest, extract=extract, checksum=checksum, headers=headers
-    )
+    return DownloadStep(url=url, dest=dest, extract=extract, checksum=checksum, headers=headers)
 
 
 # -- Helpers --
@@ -917,4 +923,4 @@ def _parse_mode(value: str, d: Directive) -> int:
                 message=f"invalid file mode '{value}', expected octal (e.g. 0755)",
                 filename=d.filename,
                 line=d.line,
-            )
+            ) from None

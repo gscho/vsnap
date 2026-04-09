@@ -3,7 +3,7 @@
 import pytest
 
 from vsnap.errors import ParseError
-from vsnap.parser import Directive, parse
+from vsnap.parser import parse
 
 
 class TestBasicParsing:
@@ -13,7 +13,7 @@ class TestBasicParsing:
     def test_blank_lines_and_comments(self):
         source = """
         # comment
-        
+
         # another comment
         """
         assert parse(source) == []

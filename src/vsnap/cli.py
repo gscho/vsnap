@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import TYPE_CHECKING
 
 from vsnap import __version__
 from vsnap.errors import BuildError, ParseError
+
+if TYPE_CHECKING:
+    from vsnap.models import BuildPlan
 
 
 def _load_env() -> None:
@@ -21,7 +25,7 @@ def _load_env() -> None:
     load_dotenv(".env.local", override=False)
 
 
-def _load_and_apply_env(args: argparse.Namespace, is_json: bool) -> "BuildPlan | None":  # noqa: F821
+def _load_and_apply_env(args: argparse.Namespace, is_json: bool) -> BuildPlan:
     """Load a .snap file and apply --env overrides. Returns the plan or exits."""
     from vsnap.loader import load_snap_file
     from vsnap.output import format_error_json

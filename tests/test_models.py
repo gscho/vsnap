@@ -106,9 +106,7 @@ class TestBuildResult:
             snapshot_id="snap_123",
             status="created",
             step_results=[
-                StepResult(
-                    step_type="run", detail="echo hello", exit_code=0, duration_ms=100
-                ),
+                StepResult(step_type="run", detail="echo hello", exit_code=0, duration_ms=100),
             ],
         )
         assert result.snapshot_id == "snap_123"

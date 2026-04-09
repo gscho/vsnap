@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
-import time
 from pathlib import Path
 
 from vercel.sandbox import Sandbox
@@ -69,22 +69,16 @@ def main() -> None:
 
         # Check 2: marker.txt exists with correct content
         print("  [2/6] Checking marker.txt...")
-        r = sandbox.run_command(
-            "bash", ["-lc", "cat /vercel/sandbox/test-project/marker.txt"]
-        )
+        r = sandbox.run_command("bash", ["-lc", "cat /vercel/sandbox/test-project/marker.txt"])
         content = r.stdout().strip()
         if content != "snapshot-verified":
-            failures.append(
-                f"marker.txt content: expected 'snapshot-verified', got '{content}'"
-            )
+            failures.append(f"marker.txt content: expected 'snapshot-verified', got '{content}'")
         else:
             print(f"         content: {content}")
 
         # Check 3: config/app.json exists with correct content
         print("  [3/6] Checking config/app.json...")
-        r = sandbox.run_command(
-            "bash", ["-lc", "cat /vercel/sandbox/test-project/config/app.json"]
-        )
+        r = sandbox.run_command("bash", ["-lc", "cat /vercel/sandbox/test-project/config/app.json"])
         try:
             data = json.loads(r.stdout())
             if data.get("name") != "vsnap-integration-test":
@@ -98,14 +92,10 @@ def main() -> None:
 
         # Check 4: build.log exists (created by run command)
         print("  [4/6] Checking build.log...")
-        r = sandbox.run_command(
-            "bash", ["-lc", "cat /vercel/sandbox/test-project/build.log"]
-        )
+        r = sandbox.run_command("bash", ["-lc", "cat /vercel/sandbox/test-project/build.log"])
         content = r.stdout().strip()
         if content != "build complete":
-            failures.append(
-                f"build.log content: expected 'build complete', got '{content}'"
-            )
+            failures.append(f"build.log content: expected 'build complete', got '{content}'")
         else:
             print(f"         content: {content}")
 
@@ -114,9 +104,7 @@ def main() -> None:
         r = sandbox.run_command("bash", ["-lc", "grep VSNAP_TEST /etc/environment"])
         content = r.stdout().strip()
         if "built-with-new-dsl" not in content:
-            failures.append(
-                f"VSNAP_TEST env var: expected 'built-with-new-dsl' in '{content}'"
-            )
+            failures.append(f"VSNAP_TEST env var: expected 'built-with-new-dsl' in '{content}'")
         else:
             print(f"         {content}")
 
@@ -141,10 +129,8 @@ def main() -> None:
 
     finally:
         print("\nCleaning up sandbox...")
-        try:
+        with contextlib.suppress(Exception):
             sandbox.stop()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":

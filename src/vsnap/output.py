@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from dataclasses import asdict
 
 from vsnap.models import BuildPlan, BuildResult, StepResult
@@ -26,9 +25,7 @@ def format_build_result_text(result: BuildResult) -> str:
                 else f"FAILED (exit {sr.exit_code})"
             )
             duration = f" ({sr.duration_ms}ms)" if sr.duration_ms is not None else ""
-            lines.append(
-                f"  [{i + 1}] {sr.step_type}: {sr.detail} -> {status}{duration}"
-            )
+            lines.append(f"  [{i + 1}] {sr.step_type}: {sr.detail} -> {status}{duration}")
         lines.append("")
 
     if result.snapshot_id:
